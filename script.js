@@ -1,76 +1,3 @@
-
-/* =====================================
-   BANCO DE DADOS LOCAL - INDEXEDDB
-===================================== */
-
-const BANCO = "VisionTechDB";
-const ARMAZENAMENTO = "produtos";
-
-function abrirBanco() {
-    return new Promise((resolve, reject) => {
-        const requisicao = indexedDB.open(BANCO, 2);
-
-        requisicao.onupgradeneeded = function(event) {
-
-            const banco = event.target.result;
-        
-            // TABELA DE PRODUTOS
-            if (!banco.objectStoreNames.contains("produtos")) {
-        
-                banco.createObjectStore("produtos", {
-                    keyPath: "id",
-                    autoIncrement: true
-                });
-        
-            }
-        
-            // TABELA DE RECEITAS
-            if (!banco.objectStoreNames.contains("receitas")) {
-        
-                banco.createObjectStore("receitas", {
-                    keyPath: "id",
-                    autoIncrement: true
-                });
-        
-            }
-        
-        };
-
-        requisicao.onsuccess = () => resolve(requisicao.result);
-        requisicao.onerror = () => reject(requisicao.error);
-    });
-}
-
-async function salvarNoBanco(produto) {
-    const banco = await abrirBanco();
-
-    return new Promise((resolve, reject) => {
-        const transacao = banco.transaction(ARMAZENAMENTO, "readwrite");
-        const requisicao = transacao.objectStore(ARMAZENAMENTO).add(produto);
-
-        requisicao.onsuccess = () => resolve(requisicao.result);
-        requisicao.onerror = () => reject(requisicao.error);
-
-        transacao.oncomplete = () => banco.close();
-        transacao.onerror = () => reject(transacao.error);
-    });
-}
-
-async function buscarNoBanco() {
-    const banco = await abrirBanco();
-
-    return new Promise((resolve, reject) => {
-        const transacao = banco.transaction(ARMAZENAMENTO, "readonly");
-        const requisicao = transacao.objectStore(ARMAZENAMENTO).getAll();
-
-        requisicao.onsuccess = () => resolve(requisicao.result);
-        requisicao.onerror = () => reject(requisicao.error);
-
-        transacao.oncomplete = () => banco.close();
-    });
-}
-
-
 /* =====================================
    ELEMENTOS DO PAINEL
 ===================================== */
@@ -82,13 +9,40 @@ const listaAlertas = document.getElementById("listaAlertas");
 let produtos = [];
 let filtroAtual = "todos";
 
-const nomeUsuario = localStorage.getItem("visiontechNome");
-
 const saudacao = document.getElementById("saudacao");
 
-if (saudacao && nomeUsuario) {
-    saudacao.textContent = `Olá, ${nomeUsuario}!`;
-}
+// Páginas internas exigem login; a tela de entrada pula para o painel se já logado
+const paginaInterna = Boolean(
+    document.getElementById("listaProdutos") ||
+    document.getElementById("listaReceitas")
+);
+
+const paginaEntrada = Boolean(
+    document.getElementById("loginForm") ||
+    document.getElementById("cadastroForm")
+);
+
+const sessaoPronta = (async () => {
+    if (paginaInterna) {
+        const sessao = await exigirLogin();
+
+        if (sessao && saudacao) {
+            const nome = sessao.user.user_metadata?.nome ||
+                (sessao.user.email || "").split("@")[0];
+            saudacao.textContent = `Olá, ${nome}!`;
+        }
+
+        return sessao;
+    }
+
+    if (paginaEntrada) {
+        const sessao = await obterSessao();
+        if (sessao) window.location.replace("painel.html");
+        return sessao;
+    }
+
+    return null;
+})();
 
 
 /* =====================================
@@ -563,7 +517,7 @@ async function atualizarPainel() {
 ===================================== */
 
 if (formularioProduto) {
-    atualizarPainel().catch(erro => {
+    sessaoPronta.then(sessao => sessao && atualizarPainel()).catch(erro => {
         console.error(erro);
         alert("Não foi possível carregar os produtos.");
     });
@@ -577,7 +531,7 @@ if (formularioProduto) {
 const formularioLogin = document.getElementById("loginForm");
 
 if (formularioLogin) {
-    formularioLogin.addEventListener("submit", function(event) {
+    formularioLogin.addEventListener("submit", async function(event) {
         event.preventDefault();
 
         const email = document.getElementById("email").value.trim();
@@ -588,23 +542,13 @@ if (formularioLogin) {
             return;
         }
 
-        const emailCadastrado = localStorage.getItem("visiontechEmail");
-
-        if (!emailCadastrado) {
-            alert("Você ainda não possui cadastro. Crie sua conta primeiro!");
-            return;
+        try {
+            await entrarComEmail(email, senha);
+            window.location.href = "painel.html";
+        } catch (erro) {
+            console.error(erro);
+            alert(traduzirErroAuth(erro));
         }
-
-        if (email.toLowerCase() !== emailCadastrado.toLowerCase()) {
-            alert("E-mail não encontrado neste navegador.");
-            return;
-        }
-
-        if (!localStorage.getItem("visiontechNome")) {
-            localStorage.setItem("visiontechNome", email.split("@")[0]);
-        }
-
-        window.location.href = "painel.html";
     });
 }
 
@@ -613,7 +557,7 @@ if (formularioLogin) {
 const formularioCadastro = document.getElementById("cadastroForm");
 
 if (formularioCadastro) {
-    formularioCadastro.addEventListener("submit", function(event) {
+    formularioCadastro.addEventListener("submit", async function(event) {
         event.preventDefault();
 
         const nome = document.getElementById("nome").value.trim();
@@ -636,40 +580,40 @@ if (formularioCadastro) {
             return;
         }
 
-        localStorage.setItem("visiontechNome", nome.split(" ")[0]);
-        localStorage.setItem("visiontechEmail", email);
+        try {
+            const sessao = await criarConta(nome.split(" ")[0], email, senha);
 
-        alert("Cadastro realizado com sucesso!");
-
-        window.location.href = "painel.html";
-    });
-}
-// BOTÃO SAIR
-const botaoSair = document.querySelector(".btn-sair");
-
-if (botaoSair) {
-    botaoSair.addEventListener("click", function () {
-        const confirmar = confirm("Deseja realmente sair da sua conta?");
-
-        if (confirmar) {
-            localStorage.removeItem("visiontechNome");
-            window.location.href = "index.html";
+            if (sessao) {
+                alert("Cadastro realizado com sucesso!");
+                window.location.href = "painel.html";
+            } else {
+                alert("Cadastro realizado! Enviamos um e-mail de confirmação. Confirme e depois faça login.");
+                window.location.href = "index.html";
+            }
+        } catch (erro) {
+            console.error(erro);
+            alert(traduzirErroAuth(erro));
         }
     });
 }
 
-async function removerDoBanco(id) {
-    const banco = await abrirBanco();
 
-    return new Promise((resolve, reject) => {
-        const transacao = banco.transaction(ARMAZENAMENTO, "readwrite");
-        const requisicao = transacao.objectStore(ARMAZENAMENTO).delete(Number(id));
+// BOTÃO SAIR
+const botaoSair = document.querySelector(".btn-sair");
 
-        requisicao.onsuccess = () => resolve();
-        requisicao.onerror = () => reject(requisicao.error);
+if (botaoSair) {
+    botaoSair.addEventListener("click", async function () {
+        const confirmar = confirm("Deseja realmente sair da sua conta?");
 
-        transacao.oncomplete = () => banco.close();
-        transacao.onerror = () => reject(transacao.error);
+        if (!confirmar) return;
+
+        try {
+            await sairDaConta();
+        } catch (erro) {
+            console.error(erro);
+        }
+
+        window.location.href = "index.html";
     });
 }
 

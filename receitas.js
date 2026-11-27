@@ -3,149 +3,7 @@
    VISIONTECH - GERENCIAMENTO DE RECEITAS
 ========================================= */
 
-const NOME_BANCO = "VisionTechDB";
-const VERSAO_BANCO = 2;
-
 let receitas = [];
-
-
-// =========================================
-// ABRIR BANCO DE DADOS
-// =========================================
-
-function abrirBancoReceitas() {
-    return new Promise((resolve, reject) => {
-
-        const requisicao = indexedDB.open(
-            NOME_BANCO,
-            VERSAO_BANCO
-        );
-
-        requisicao.onupgradeneeded = function(event) {
-
-            const banco = event.target.result;
-
-            if (!banco.objectStoreNames.contains("produtos")) {
-                banco.createObjectStore("produtos", {
-                    keyPath: "id",
-                    autoIncrement: true
-                });
-            }
-
-            if (!banco.objectStoreNames.contains("receitas")) {
-                banco.createObjectStore("receitas", {
-                    keyPath: "id",
-                    autoIncrement: true
-                });
-            }
-        };
-
-        requisicao.onsuccess = () => resolve(requisicao.result);
-        requisicao.onerror = () => reject(requisicao.error);
-
-    });
-}
-
-
-// =========================================
-// SALVAR RECEITA
-// =========================================
-
-async function salvarReceitaBanco(receita) {
-    const banco = await abrirBancoReceitas();
-
-    return new Promise((resolve, reject) => {
-        const transacao = banco.transaction("receitas", "readwrite");
-        const armazenamento = transacao.objectStore("receitas");
-
-        let idSalvo;
-
-        const requisicao = receita.id
-            ? armazenamento.put(receita)
-            : armazenamento.add(receita);
-
-        requisicao.onsuccess = () => {
-            idSalvo = requisicao.result;
-        };
-
-        requisicao.onerror = () => {
-            banco.close();
-            reject(requisicao.error);
-        };
-
-        transacao.oncomplete = () => {
-            banco.close();
-            resolve(idSalvo);
-        };
-
-        transacao.onerror = () => {
-            banco.close();
-            reject(transacao.error);
-        };
-
-        transacao.onabort = () => {
-            banco.close();
-            reject(transacao.error || new Error("Transação cancelada."));
-        };
-    });
-}
-
-// =========================================
-// BUSCAR RECEITAS
-// =========================================
-
-async function buscarReceitasBanco() {
-
-    const banco = await abrirBancoReceitas();
-
-    return new Promise((resolve, reject) => {
-
-        const transacao = banco.transaction(
-            "receitas",
-            "readonly"
-        );
-
-        const requisicao = transacao
-            .objectStore("receitas")
-            .getAll();
-
-        requisicao.onsuccess = () => resolve(requisicao.result);
-
-        requisicao.onerror = () => reject(requisicao.error);
-
-        transacao.oncomplete = () => banco.close();
-
-    });
-}
-
-
-// =========================================
-// BUSCAR PRODUTOS PARA RELATÓRIO
-// =========================================
-
-async function buscarProdutosRelatorio() {
-
-    const banco = await abrirBancoReceitas();
-
-    return new Promise((resolve, reject) => {
-
-        const transacao = banco.transaction(
-            "produtos",
-            "readonly"
-        );
-
-        const requisicao = transacao
-            .objectStore("produtos")
-            .getAll();
-
-        requisicao.onsuccess = () => resolve(requisicao.result);
-
-        requisicao.onerror = () => reject(requisicao.error);
-
-        transacao.oncomplete = () => banco.close();
-
-    });
-}
 
 
 // =========================================
@@ -488,24 +346,7 @@ if (listaReceitas) {
 
             try {
 
-                const banco = await abrirBancoReceitas();
-
-                await new Promise((resolve, reject) => {
-
-                    const transacao = banco.transaction(
-                        "receitas",
-                        "readwrite"
-                    );
-
-                    transacao.objectStore("receitas").delete(id);
-
-                    transacao.oncomplete = resolve;
-
-                    transacao.onerror = () => reject(transacao.error);
-
-                });
-
-                banco.close();
+                await removerReceitaBanco(id);
 
                 alert("Receita excluída com sucesso!");
 
@@ -928,10 +769,16 @@ if (botaoExcelCompleto) {
 // INICIALIZAÇÃO
 // =========================================
 
-atualizarReceitas().catch(erro => {
+sessaoPronta
+    .then(async sessao => {
+        if (!sessao) return;
 
-    console.error(erro);
+        await atualizarReceitas();
+    })
+    .catch(erro => {
 
-    alert("Não foi possível carregar as receitas.");
+        console.error(erro);
 
-});
+        alert("Não foi possível carregar as receitas.");
+
+    });
