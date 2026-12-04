@@ -1,8 +1,5 @@
 /* =====================================
    CONFIGURAÇÃO DO SUPABASE
-   Pegue estes dois valores em:
-   Supabase → Project Settings → API
-   (use SOMENTE a anon / publishable key)
 ===================================== */
 
 const SUPABASE_URL = "https://bzjotchftfvlirfrovoi.supabase.co";
