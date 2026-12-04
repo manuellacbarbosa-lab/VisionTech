@@ -1,8 +1,5 @@
 /* =====================================
    BANCO DE DADOS - SUPABASE
-   Substitui o antigo IndexedDB.
-   Mantém os mesmos nomes de função usados
-   em script.js e receitas.js.
 ===================================== */
 
 if (SUPABASE_URL.startsWith("COLE_AQUI") || SUPABASE_ANON_KEY.startsWith("COLE_AQUI")) {
