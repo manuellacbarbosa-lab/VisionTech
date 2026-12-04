@@ -1,6 +1,5 @@
 -- =====================================================
--- VisionTech - estrutura do banco (rode no SQL Editor)
--- Seguro de rodar mais de uma vez.
+-- VisionTech banco de dados
 -- =====================================================
 
 -- PRODUTOS ------------------------------------------------
@@ -62,6 +61,3 @@ create policy "receitas_do_usuario" on public."Receitas"
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
--- Linhas antigas (criadas antes do login) ficam com user_id nulo e invisíveis.
--- Para apagá-las:  delete from public."Receitas" where user_id is null;
---                  delete from public."Produtos" where user_id is null;
